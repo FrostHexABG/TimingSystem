@@ -1,7 +1,10 @@
 package me.makkuusen.timing.system.database;
 
 import co.aikar.commands.BukkitCommandCompletionContext;
+import co.aikar.idb.DB;
+import co.aikar.idb.Database;
 import co.aikar.idb.DbRow;
+import co.aikar.idb.DbStatement;
 import co.aikar.taskchain.TaskChain;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.math.BlockVector2;
@@ -24,6 +27,7 @@ import me.makkuusen.timing.system.track.regions.TrackPolyRegion;
 import me.makkuusen.timing.system.track.regions.TrackRegion;
 import me.makkuusen.timing.system.track.tags.TrackTag;
 import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -50,6 +54,8 @@ public interface TrackDatabase {
 
     int getTotalAttemptCount(int trackId) throws SQLException;
 
+    long[] getAttemptCountAndMaxId(int trackId) throws SQLException;
+
     long getTrackAttemptTimeSum(int trackId, long bestTime) throws SQLException;
 
     List<DbRow> selectTrackTags() throws SQLException;
@@ -57,6 +63,28 @@ public interface TrackDatabase {
     List<DbRow> selectTags() throws SQLException;
 
     List<DbRow> selectCheckpointTimes() throws SQLException;
+
+    List<DbRow> selectBestFinishes() throws SQLException;
+
+    List<DbRow> selectFinishAggregates() throws SQLException;
+
+    List<DbRow> selectFinishTotalsByTrack() throws SQLException;
+
+    List<DbRow> selectFilteredFinishTimeSums() throws SQLException;
+
+    List<DbRow> selectCheckpointTimes(int finishId) throws SQLException;
+
+    List<DbRow> selectCheckpointTimesForFinishes(Collection<Integer> finishIds) throws SQLException;
+
+    List<DbRow> selectPlayerFinishPage(int trackId, UUID uuid, int limit, int offset) throws SQLException;
+
+    List<DbRow> selectPlayerFinishPageForTracks(Collection<Integer> trackIds, UUID uuid, int limit, int offset) throws SQLException;
+
+    DbRow selectBestFinishUntil(int trackId, UUID uuid, long untilDate, long minDateExclusive, Collection<Integer> includedIds, Collection<Integer> excludedIds) throws SQLException;
+
+    DbRow selectNextBestFinish(int trackId, UUID uuid, long minDateExclusive, Collection<Integer> includedIds, Collection<Integer> excludedIds) throws SQLException;
+
+    List<DbRow> selectPlayerAttemptStats(UUID uuid) throws SQLException;
 
     List<DbRow> selectTrackRegions() throws SQLException;
 
@@ -116,7 +144,7 @@ public interface TrackDatabase {
 
     void createCheckpointFinish(long finishId, int checkpointIndex, long time);
 
-    void createAttempt(int id, UUID uuid, long date, long time);
+    java.util.concurrent.CompletableFuture<Long> createAttempt(int id, UUID uuid, long date, long time);
 
     CustomBoatUtilsMode getCustomBoatUtilsModeFromName(String name);
     
@@ -149,32 +177,194 @@ public interface TrackDatabase {
     static void loadTrackFinishesAsync() {
         TaskChain<?> chain = TimingSystem.newChain();
         TimingSystem.getPlugin().getLogger().warning("Async loading started");
+        List<AttemptTotal> attemptTotals = new ArrayList<>();
 
-        chain.async(TrackDatabase::loadFinishes)
-                .async(TrackDatabase::loadAttemptTotals)
-                .delay(20)
-                .async(TrackDatabase::loadCheckpointTimes)
-                .async(TrackDatabase::loadMedals)
+        chain.<FinishIndex>asyncFirst(TrackDatabase::queryFinishIndex)
+                .syncLast(TrackDatabase::applyFinishIndex)
+                .async(() -> attemptTotals.addAll(queryAttemptTotals()))
+                .sync(() -> applyAttemptTotals(attemptTotals))
+                .sync(TrackDatabase::loadMedals)
+                .sync(TrackDatabase::preloadOnlineAttemptStats)
                 .execute((finished) -> TimingSystem.getPlugin().getLogger().warning("Loading of finishes completed"));
     }
 
-    private static void loadFinishes() {
-        // This comment seems to just be chilling:
-        //var resultFinishes = DB.getResults("SELECT * FROM `ts_finishes` WHERE ( `uuid`,`time`) IN (SELECT `uuid`, min(`time`) FROM `ts_finishes` WHERE `trackId` = " + rTrack.getId() + " AND `isRemoved` = 0 GROUP BY `uuid`) AND `trackId` = " + rTrack.getId() + " GROUP BY `uuid` ORDER BY `time` ASC, `date` ASC;");
-        TimingSystem.getPlugin().getLogger().warning("Start loading finishes");
+    final class FinishIndex {
+        private List<DbRow> bests = List.of();
+        private List<DbRow> aggregates = List.of();
+        private List<DbRow> totals = List.of();
+        private long snapshotMaxId;
+        private boolean loaded;
+        private final Set<Integer> suppressedAtSnapshot = new HashSet<>();
+        private final Set<Integer> suppressedCounted = new HashSet<>();
+    }
+
+    final class AttemptTotal {
+        private final int trackId;
+        private final int count;
+        private final long maxId;
+
+        private AttemptTotal(int trackId, int count, long maxId) {
+            this.trackId = trackId;
+            this.count = count;
+            this.maxId = maxId;
+        }
+    }
+
+    private static String bestFinishWindowSql() {
+        return """
+                SELECT `id`, `trackId`, `uuid`, `date`, `time`
+                FROM (
+                    SELECT `id`, `trackId`, `uuid`, `date`, `time`,
+                           ROW_NUMBER() OVER (PARTITION BY `trackId`, `uuid` ORDER BY `time` ASC, `date` ASC) AS rn
+                    FROM `ts_finishes`
+                    WHERE `isRemoved` = 0
+                ) ranked
+                WHERE rn = 1
+                """;
+    }
+
+    private static String bestFinishFallbackSql() {
+        return """
+                SELECT f.`id`, f.`trackId`, f.`uuid`, f.`date`, f.`time`
+                FROM `ts_finishes` f
+                INNER JOIN (
+                    SELECT `trackId`, `uuid`, MIN(`time`) AS bestTime
+                    FROM `ts_finishes`
+                    WHERE `isRemoved` = 0
+                    GROUP BY `trackId`, `uuid`
+                ) b ON f.`trackId` = b.`trackId` AND f.`uuid` = b.`uuid` AND f.`time` = b.bestTime
+                WHERE f.`isRemoved` = 0
+                """;
+    }
+
+    private static FinishIndex queryFinishIndex() {
+        FinishIndex index = new FinishIndex();
         try {
-            var resultFinishes = TimingSystem.getTrackDatabase().selectFinishes();
-            for (DbRow finish : resultFinishes) {
-                var uuid = finish.getString("uuid") == null ? null : UUID.fromString(finish.getString("uuid"));
-                if (TSDatabase.getPlayer(uuid) != null) {
-                    var maybeTrack = getTrackById(finish.getInt("trackId"));
-                    maybeTrack.ifPresent(track -> track.getTimeTrials().addFinish(new TimeTrialFinish(finish)));
-                }
+            readFinishIndex(index, true);
+        } catch (SQLException windowFailed) {
+            try {
+                readFinishIndex(index, false);
+            } catch (SQLException e) {
+                TimingSystem.getPlugin().getLogger().warning("Failed to load finish index: " + e.getMessage());
             }
-        } catch (SQLException e) {
-            TaskChain.abort();
+        }
+        return index;
+    }
+
+    private static void readFinishIndex(FinishIndex index, boolean windows) throws SQLException {
+        Set<Integer> sample = new HashSet<>();
+        for (Track track : new ArrayList<>(tracks)) {
+            sample.addAll(track.getTimeTrials().copySuppressedFinishIds());
+        }
+        index.suppressedAtSnapshot.clear();
+        index.suppressedAtSnapshot.addAll(sample);
+        index.suppressedCounted.clear();
+        index.loaded = false;
+        Database database = DB.getGlobalDatabase();
+        try (DbStatement stm = new DbStatement(database)) {
+            stm.startTransaction();
+            try {
+                if (!sample.isEmpty()) {
+                    index.suppressedCounted.addAll(selectVisibleFinishIds(stm, sample));
+                }
+                index.bests = stm.executeQueryGetResults(windows ? bestFinishWindowSql() : bestFinishFallbackSql());
+                index.aggregates = stm.executeQueryGetResults("""
+                        SELECT `trackId`, `uuid`, COUNT(*) AS cnt, COALESCE(SUM(`time`), 0) AS finishSum
+                        FROM `ts_finishes`
+                        WHERE `isRemoved` = 0
+                        GROUP BY `trackId`, `uuid`
+                        """);
+                index.totals = stm.executeQueryGetResults("""
+                        SELECT `trackId`, COUNT(*) AS cnt
+                        FROM `ts_finishes`
+                        WHERE `isRemoved` = 0
+                        GROUP BY `trackId`
+                        """);
+                DbRow maxRow = stm.executeQueryGetFirstRow("SELECT COALESCE(MAX(`id`), 0) AS maxId FROM `ts_finishes`");
+                index.snapshotMaxId = maxRow == null ? 0L : MySQLDatabase.asLong(maxRow.get("maxId"));
+                stm.commit();
+                index.loaded = true;
+            } catch (SQLException e) {
+                try {
+                    stm.rollback();
+                } catch (SQLException ignored) {
+                }
+                throw e;
+            }
+        }
+    }
+
+    private static Set<Integer> selectVisibleFinishIds(DbStatement stm, Set<Integer> ids) throws SQLException {
+        Set<Integer> visible = new HashSet<>();
+        List<Integer> list = new ArrayList<>(ids);
+        for (int offset = 0; offset < list.size(); offset += 500) {
+            List<Integer> chunk = list.subList(offset, Math.min(offset + 500, list.size()));
+            String placeholders = String.join(", ", Collections.nCopies(chunk.size(), "?"));
+            List<DbRow> rows = stm.executeQueryGetResults(
+                    "SELECT `id` FROM `ts_finishes` WHERE `isRemoved` = 0 AND `id` IN (" + placeholders + ")",
+                    chunk.toArray());
+            for (DbRow row : rows) {
+                visible.add(row.getInt("id"));
+            }
+        }
+        return visible;
+    }
+
+    private static void applyFinishIndex(FinishIndex index) {
+        TimingSystem.getPlugin().getLogger().warning("Start loading finishes");
+        if (!index.loaded) {
+            TimingSystem.getPlugin().getLogger().warning("Finish loading finishes");
+            return;
+        }
+        for (Track track : tracks) {
+            track.getTimeTrials().stashAndClearFinishCache();
+        }
+        Map<String, DbRow> bestByPlayer = new HashMap<>();
+        for (DbRow row : index.bests) {
+            String uuid = row.getString("uuid");
+            if (uuid == null) {
+                continue;
+            }
+            String key = row.getInt("trackId") + ":" + uuid;
+            DbRow current = bestByPlayer.get(key);
+            if (current == null || isBetterFinish(row, current)) {
+                bestByPlayer.put(key, row);
+            }
+        }
+        for (DbRow finish : bestByPlayer.values()) {
+            UUID uuid = UUID.fromString(finish.getString("uuid"));
+            if (TSDatabase.getPlayer(uuid) == null) {
+                continue;
+            }
+            getTrackById(finish.getInt("trackId")).ifPresent(track -> track.getTimeTrials().setBestFinish(new TimeTrialFinish(finish)));
+        }
+        for (DbRow row : index.aggregates) {
+            String uuidRaw = row.getString("uuid");
+            if (uuidRaw == null) {
+                continue;
+            }
+            UUID uuid = UUID.fromString(uuidRaw);
+            if (TSDatabase.getPlayer(uuid) == null) {
+                continue;
+            }
+            getTrackById(row.getInt("trackId")).ifPresent(track -> track.getTimeTrials().setFinishStats(uuid, MySQLDatabase.asInt(row.get("cnt")), MySQLDatabase.asLong(row.get("finishSum"))));
+        }
+        for (DbRow row : index.totals) {
+            getTrackById(row.getInt("trackId")).ifPresent(track -> track.getTimeTrials().setTotalFinishes(MySQLDatabase.asInt(row.get("cnt"))));
+        }
+        for (Track track : tracks) {
+            track.getTimeTrials().replayStashedFinishes(index.snapshotMaxId, index.suppressedAtSnapshot, index.suppressedCounted);
+            track.getTimeTrials().getTopList();
         }
         TimingSystem.getPlugin().getLogger().warning("Finish loading finishes");
+    }
+
+    private static boolean isBetterFinish(DbRow candidate, DbRow current) {
+        int timeCompare = Integer.compare(candidate.getInt("time"), current.getInt("time"));
+        if (timeCompare != 0) {
+            return timeCompare < 0;
+        }
+        return Long.compare(MySQLDatabase.asLong(candidate.get("date")), MySQLDatabase.asLong(current.get("date"))) < 0;
     }
 
     private static void loadMedals() {
@@ -185,15 +375,35 @@ public interface TrackDatabase {
         }
     }
 
-    private static void loadAttemptTotals() {
+    private static void preloadOnlineAttemptStats() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            TimeTrials.loadAttemptStatsAsync(player.getUniqueId());
+        }
+    }
+
+    private static List<AttemptTotal> queryAttemptTotals() {
         TimingSystem.getPlugin().getLogger().info("Start loading attempt totals");
-        for (Track track : tracks) {
+        List<AttemptTotal> totals = new ArrayList<>();
+        for (Track track : new ArrayList<>(tracks)) {
             try {
-                int total = TimingSystem.getTrackDatabase().getTotalAttemptCount(track.getId());
-                track.getTimeTrials().setTotalAttempts(total);
+                long[] countAndMax = TimingSystem.getTrackDatabase().getAttemptCountAndMaxId(track.getId());
+                totals.add(new AttemptTotal(track.getId(), (int) countAndMax[0], countAndMax[1]));
             } catch (SQLException ignored) {
             }
         }
+        return totals;
+    }
+
+    private static void applyAttemptTotals(List<AttemptTotal> totals) {
+        if (totals != null) {
+            for (AttemptTotal total : totals) {
+                getTrackById(total.trackId).ifPresent(track -> {
+                    long[] extra = TimeTrials.takePendingAttempts(total.trackId, null, total.maxId, true);
+                    track.getTimeTrials().setTotalAttempts(total.count + (int) extra[0]);
+                });
+            }
+        }
+        TimeTrials.markTrackAttemptTotalsLoaded();
         TimingSystem.getPlugin().getLogger().info("Finish loading attempt totals");
     }
 
@@ -207,39 +417,6 @@ public interface TrackDatabase {
             }
         }
     }
-
-    private static void loadCheckpointTimes() {
-        TimingSystem.getPlugin().getLogger().warning("Start loading checkpoints");
-        try {
-            Map<Integer, Map<Integer, Long>> checkpoints = new HashMap<>();
-
-            var checkpointResults = TimingSystem.getTrackDatabase().selectCheckpointTimes();
-            if (!checkpointResults.isEmpty()) {
-                for (DbRow checkpoint : checkpointResults) {
-                    var finishId = checkpoint.getInt("finishId");
-                    if (!checkpoints.containsKey(finishId)) {
-                        checkpoints.put(finishId, new HashMap<>());
-                    }
-                    checkpoints.get(finishId).put(checkpoint.getInt("checkpointIndex"), Long.valueOf(checkpoint.getInt("time")));
-                }
-            }
-
-            // Sort checkpoints into track
-            for (Track rTrack : tracks) {
-                var players = rTrack.getTimeTrials().getTimeTrialFinishes().keySet();
-                for (TPlayer tPlayer : players) {
-                    for (TimeTrialFinish finish : rTrack.getTimeTrials().getTimeTrialFinishes().get(tPlayer)) {
-                        if (checkpoints.containsKey(finish.getId())) {
-                            finish.updateCheckpointTimes(checkpoints.get(finish.getId()));
-                        }
-                    }
-                }
-            }
-        } catch (SQLException ignored) {
-        }
-        TimingSystem.getPlugin().getLogger().warning("finish loading checkpoints");
-    }
-
 
     private static void loadTrackRegions() throws SQLException {
         var trackRegions = TimingSystem.getTrackDatabase().selectTrackRegions();
@@ -475,6 +652,7 @@ public interface TrackDatabase {
         LeaderboardManager.removeAllLeaderboards();
         tracks.clear();
         startRegions.clear();
+        TimeTrials.clearAttemptStatCache();
     }
 
 }

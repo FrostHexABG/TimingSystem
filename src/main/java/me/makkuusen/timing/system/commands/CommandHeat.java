@@ -69,6 +69,14 @@ public class CommandHeat extends BaseCommand {
     @CommandCompletion("@heat")
     @CommandPermission("%permissionheat_info")
     public static void onHeatInfo(Player player, Heat heat) {
+        onHeatInfo(player, heat, true);
+    }
+
+    private static void onHeatInfo(Player player, Heat heat, boolean loadIfMissing) {
+        if (loadIfMissing && !heat.areLapsLoaded()) {
+            EventDatabase.withLaps(List.of(heat), () -> onHeatInfo(player, heat, false));
+            return;
+        }
         Theme theme = TSDatabase.getPlayer(player).getTheme();
         boolean canEdit = !heat.isFinished() && (player.isOp() || player.hasPermission("timingsystem.packs.eventadmin"));
         player.sendMessage(Component.empty());
@@ -230,7 +238,9 @@ public class CommandHeat extends BaseCommand {
 
         if (heat.getFastestLapUUID() != null) {
             Driver d = heat.getDrivers().get(heat.getFastestLapUUID());
-            player.sendMessage(Text.get(player, Info.HEAT_INFO_FASTEST_LAP, "%time%", ApiUtilities.formatAsTime(d.getBestLap().get().getPreciseLapTime()), "%player%", d.getTPlayer().getName()));
+            if (d.getBestLap().isPresent()) {
+                player.sendMessage(Text.get(player, Info.HEAT_INFO_FASTEST_LAP, "%time%", ApiUtilities.formatAsTime(d.getBestLap().get().getPreciseLapTime()), "%player%", d.getTPlayer().getName()));
+            }
         }
 
         var driverMessage = Text.get(player, Info.HEAT_INFO_DRIVERS);
@@ -1076,6 +1086,15 @@ public class CommandHeat extends BaseCommand {
     @CommandCompletion("@heat @players")
     @CommandPermission("%permissionheat_results")
     public static void onHeatResults(Player sender, Heat heat, @Optional String name) {
+        onHeatResults(sender, heat, name, true);
+    }
+
+    private static void onHeatResults(Player sender, Heat heat, String name, boolean loadIfMissing) {
+        boolean needsLaps = name != null || heat.getHeatState() == HeatState.FINISHED;
+        if (loadIfMissing && needsLaps && !heat.areLapsLoaded()) {
+            EventDatabase.withLaps(List.of(heat), () -> onHeatResults(sender, heat, name, false));
+            return;
+        }
         Theme theme = TSDatabase.getPlayer(sender).getTheme();
 
         if (name != null) {
@@ -1098,7 +1117,7 @@ public class CommandHeat extends BaseCommand {
             int count = 1;
             for (Lap l : driver.getLaps()) {
                 String lap = "&2" + count + ": &1" + ApiUtilities.formatAsTime(l.getPreciseLapTime());
-                if (l.equals(maybeBestLap.get())) {
+                if (maybeBestLap.isPresent() && l.equals(maybeBestLap.get())) {
                     lap += " &2(F)";
                 }
                 if (l.isPitted()) {
@@ -1114,8 +1133,10 @@ public class CommandHeat extends BaseCommand {
             Text.send(sender, Info.HEAT_RESULT_TITLE, "%heat%", heat.getName());
             if (heat.getFastestLapUUID() != null) {
                 Driver d = heat.getDrivers().get(heat.getFastestLapUUID());
-                var bestLap = ApiUtilities.formatAsTime(d.getBestLap().get().getPreciseLapTime());
-                Text.send(sender, Info.HEAT_INFO_FASTEST_LAP, "%time%", bestLap, "%player%", d.getTPlayer().getName());
+                if (d.getBestLap().isPresent()) {
+                    var bestLap = ApiUtilities.formatAsTime(d.getBestLap().get().getPreciseLapTime());
+                    Text.send(sender, Info.HEAT_INFO_FASTEST_LAP, "%time%", bestLap, "%player%", d.getTPlayer().getName());
+                }
             }
             List<Driver> result = EventResults.generateHeatResults(heat);
             if (heat.getRound() instanceof FinalRound) {
