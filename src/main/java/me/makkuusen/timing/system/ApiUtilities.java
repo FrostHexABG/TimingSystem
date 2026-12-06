@@ -4,8 +4,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -37,7 +39,6 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Polygonal2DRegion;
 import com.sk89q.worldedit.regions.Region;
 
-import co.aikar.taskchain.TaskChain;
 import me.makkuusen.timing.system.api.TimingSystemAPI;
 import me.makkuusen.timing.system.api.events.BoatSpawnEvent;
 import me.makkuusen.timing.system.boat.BoatSpawnManager;
@@ -60,6 +61,39 @@ import net.kyori.adventure.text.format.NamedTextColor;
 
 public class ApiUtilities {
     public static final Set<UUID> playersBeingRemoved = new HashSet<>();
+    // One teleport is allowed to spawn a boat. A second reset during the spawn delay used to start
+    // another teleport, which dismounted the player and left the first boat in the world.
+    private static final long BOAT_SPAWN_DELAY_TICKS = 4L;
+    private static final Map<UUID, BoatTeleport> boatTeleportsInFlight = new HashMap<>();
+    private static final Map<UUID, BoatTeleport> boatTeleportAwaitingEvent = new HashMap<>();
+    private static final Map<UUID, Boat> boatTeleportSpawned = new HashMap<>();
+    private static final Set<UUID> boatTeleportBusy = new HashSet<>();
+
+    private static final class BoatTeleport {
+        private final UUID playerId;
+        private final Player player;
+        private final Track track;
+        private final Location location;
+        private final boolean sameAsLastTrack;
+        private final boolean isTimeTrialStart;
+        private final boolean keepTimeTrial;
+        private Runnable onTeleportComplete;
+        private boolean started;
+        private boolean arrivalHandled;
+        private boolean abandoned;
+        private boolean callbackRan;
+
+        private BoatTeleport(Player player, Track track, Location location, boolean sameAsLastTrack, boolean isTimeTrialStart, boolean keepTimeTrial, Runnable onTeleportComplete) {
+            this.playerId = player.getUniqueId();
+            this.player = player;
+            this.track = track;
+            this.location = location;
+            this.sameAsLastTrack = sameAsLastTrack;
+            this.isTimeTrialStart = isTimeTrialStart;
+            this.keepTimeTrial = keepTimeTrial;
+            this.onTeleportComplete = onTeleportComplete;
+        }
+    }
 
     private static final String[] months = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 
@@ -759,43 +793,204 @@ public class ApiUtilities {
     }
 
     public static void teleportPlayerAndSpawnBoat(Player player, Track track, Location location, boolean isTimeTrialStart, boolean keepTimeTrial, Runnable onTeleportComplete) {
-        TaskChain<?> chain = TimingSystem.newChain();
         location.setPitch(player.getLocation().getPitch());
-        boolean sameAsLastTrack = TimeTrialController.lastTimeTrialTrack.containsKey(player.getUniqueId()) && TimeTrialController.lastTimeTrialTrack.get(player.getUniqueId()).getId() == track.getId();
-        TimeTrialController.lastTimeTrialTrack.put(player.getUniqueId(), track);
+        UUID playerId = player.getUniqueId();
+        boolean sameAsLastTrack = TimeTrialController.lastTimeTrialTrack.containsKey(playerId) && TimeTrialController.lastTimeTrialTrack.get(playerId).getId() == track.getId();
+        TimeTrialController.lastTimeTrialTrack.put(playerId, track);
         if (isTimeTrialStart) {
-            TPlayer timeTrialPlayer = TSDatabase.getPlayer(player.getUniqueId());
+            TPlayer timeTrialPlayer = TSDatabase.getPlayer(playerId);
             if (timeTrialPlayer != null) {
                 track.getTimeTrials().prefetchBestCheckpointTimes(timeTrialPlayer);
             }
         }
-        if (keepTimeTrial) {
-            TimeTrialController.keepTimeTrialOnTeleport.add(player.getUniqueId());
-        }
+
+        BoatTeleport request = new BoatTeleport(player, track, location.clone(), sameAsLastTrack, isTimeTrialStart, keepTimeTrial, onTeleportComplete);
+        BoatTeleport previous = boatTeleportsInFlight.put(playerId, request);
+        inheritBoatTeleportCallback(previous, request);
+        // Drop the boat they are in now, and any boat an older reset already spawned and then lost.
         removePlayerFromBoat(player);
-        chain.async(() -> player.teleportAsync(location, PlayerTeleportEvent.TeleportCause.PLUGIN)).delay(4);
-        if (keepTimeTrial) {
-            chain.sync(() -> TimeTrialController.keepTimeTrialOnTeleport.remove(player.getUniqueId()));
+        removeTrackedTeleportBoat(player);
+        if (!boatTeleportBusy.contains(playerId)) {
+            beginBoatTeleport(request);
         }
+    }
+
+    /**
+     * Cancels a plugin teleport whose spawn was replaced by a newer reset.
+     * Returns true when the caller should cancel the event and skip leave-map handling.
+     */
+    static boolean shouldCancelSupersededBoatTeleport(PlayerTeleportEvent event) {
+        if (event.getCause() != PlayerTeleportEvent.TeleportCause.PLUGIN || event.getTo() == null) {
+            return false;
+        }
+        UUID playerId = event.getPlayer().getUniqueId();
+        BoatTeleport started = boatTeleportAwaitingEvent.get(playerId);
+        if (started == null || !isSameBoatTeleportTarget(event.getTo(), started.location)) {
+            return false;
+        }
+        boatTeleportAwaitingEvent.remove(playerId);
+        if (!started.abandoned && boatTeleportsInFlight.get(playerId) == started) {
+            return false;
+        }
+        if (started.keepTimeTrial) {
+            TimeTrialController.keepTimeTrialOnTeleport.remove(playerId);
+        }
+        return true;
+    }
+
+    static void clearPendingBoatTeleport(UUID playerId) {
+        BoatTeleport request = boatTeleportsInFlight.get(playerId);
+        if (request == null) {
+            return;
+        }
+        request.abandoned = true;
+        runBoatTeleportCallback(request);
+    }
+
+    private static void beginBoatTeleport(BoatTeleport request) {
+        if (request == null) {
+            return;
+        }
+        UUID playerId = request.playerId;
+        if (request.abandoned || request.started || boatTeleportsInFlight.get(playerId) != request || boatTeleportBusy.contains(playerId)) {
+            return;
+        }
+        request.started = true;
+        boatTeleportBusy.add(playerId);
+        if (!request.player.isOnline()) {
+            boatTeleportBusy.remove(playerId);
+            if (boatTeleportsInFlight.get(playerId) == request) {
+                boatTeleportsInFlight.remove(playerId);
+            }
+            runBoatTeleportCallback(request);
+            beginBoatTeleport(boatTeleportsInFlight.get(playerId));
+            return;
+        }
+        boatTeleportAwaitingEvent.put(playerId, request);
+        if (request.keepTimeTrial) {
+            TimeTrialController.keepTimeTrialOnTeleport.add(playerId);
+        }
+        try {
+            request.player.teleportAsync(request.location, PlayerTeleportEvent.TeleportCause.PLUGIN)
+                    .whenComplete((result, error) -> Bukkit.getScheduler().runTask(TimingSystem.getPlugin(), () -> afterBoatTeleport(request)));
+        } catch (Throwable throwable) {
+            Bukkit.getScheduler().runTask(TimingSystem.getPlugin(), () -> afterBoatTeleport(request));
+        }
+    }
+
+    private static void afterBoatTeleport(BoatTeleport request) {
+        if (request.arrivalHandled) {
+            return;
+        }
+        request.arrivalHandled = true;
+        UUID playerId = request.playerId;
+        if (boatTeleportAwaitingEvent.get(playerId) == request) {
+            boatTeleportAwaitingEvent.remove(playerId);
+        }
+        if (request.abandoned || boatTeleportsInFlight.get(playerId) != request) {
+            if (boatTeleportsInFlight.get(playerId) == request) {
+                boatTeleportsInFlight.remove(playerId);
+            }
+            boatTeleportBusy.remove(playerId);
+            beginBoatTeleport(boatTeleportsInFlight.get(playerId));
+            return;
+        }
+        // A superseded spawn can land after this teleport was requested. Delete it before mounting.
+        removeTrackedTeleportBoat(request.player);
+        Bukkit.getScheduler().runTaskLater(TimingSystem.getPlugin(), () -> finishBoatTeleport(request), BOAT_SPAWN_DELAY_TICKS);
+    }
+
+    private static void finishBoatTeleport(BoatTeleport request) {
+        UUID playerId = request.playerId;
+        if (request.abandoned || boatTeleportsInFlight.get(playerId) != request) {
+            if (boatTeleportsInFlight.get(playerId) == request) {
+                boatTeleportsInFlight.remove(playerId);
+            }
+            boatTeleportBusy.remove(playerId);
+            beginBoatTeleport(boatTeleportsInFlight.get(playerId));
+            return;
+        }
+        if (request.keepTimeTrial) {
+            TimeTrialController.keepTimeTrialOnTeleport.remove(playerId);
+        }
+        if (request.player.isOnline()) {
+            applyTrackArrival(request);
+        }
+        if (boatTeleportsInFlight.get(playerId) != request) {
+            boatTeleportBusy.remove(playerId);
+            beginBoatTeleport(boatTeleportsInFlight.get(playerId));
+            return;
+        }
+        boatTeleportsInFlight.remove(playerId);
+        boatTeleportBusy.remove(playerId);
+        runBoatTeleportCallback(request);
+    }
+
+    private static void applyTrackArrival(BoatTeleport request) {
+        Player player = request.player;
+        Track track = request.track;
         if (track.isBoatTrack()) {
-            chain.sync(() -> ApiUtilities.spawnBoatAndAddPlayerWithBoatUtils(player, location, track, sameAsLastTrack));
-            if (isTimeTrialStart) {
-                chain.sync(() -> Bukkit.getServer().getPluginManager().callEvent(new TimeTrialTeleportEvent(player, track)));
+            Boat boat = spawnBoatAndAddPlayerWithBoatUtils(player, request.location, track, request.sameAsLastTrack);
+            if (boat != null && boat.isValid()) {
+                boatTeleportSpawned.put(player.getUniqueId(), boat);
+            }
+            if (request.isTimeTrialStart) {
+                Bukkit.getServer().getPluginManager().callEvent(new TimeTrialTeleportEvent(player, track));
             }
         } else if (track.isElytraTrack()) {
-            chain.sync(() -> {
-                ItemStack chest = player.getInventory().getChestplate();
-                if (chest == null) {
-                    giveElytra(player);
-                } else if (chest.getItemMeta().hasCustomModelData() && chest.getType() == Material.ELYTRA && chest.getItemMeta().getCustomModelData() == 747) {
-                    giveElytra(player);
-                }
-            });
+            ItemStack chest = player.getInventory().getChestplate();
+            if (chest == null) {
+                giveElytra(player);
+            } else if (chest.getItemMeta().hasCustomModelData() && chest.getType() == Material.ELYTRA && chest.getItemMeta().getCustomModelData() == 747) {
+                giveElytra(player);
+            }
         }
-        if (onTeleportComplete != null) {
-            chain.sync(onTeleportComplete::run);
+    }
+
+    private static void inheritBoatTeleportCallback(BoatTeleport previous, BoatTeleport request) {
+        if (previous == null || previous.onTeleportComplete == null || previous.callbackRan) {
+            return;
         }
-        chain.execute();
+        // Keep a heat-reset callback on the teleport that actually finishes, so the
+        // start-line guard stays up until that boat spawn instead of clearing mid-teleport.
+        if (request.onTeleportComplete == null) {
+            request.onTeleportComplete = previous.onTeleportComplete;
+        }
+        previous.callbackRan = true;
+    }
+
+    private static void runBoatTeleportCallback(BoatTeleport request) {
+        if (request == null || request.onTeleportComplete == null || request.callbackRan) {
+            return;
+        }
+        request.callbackRan = true;
+        request.onTeleportComplete.run();
+    }
+
+    private static void removeTrackedTeleportBoat(Player player) {
+        Boat boat = boatTeleportSpawned.remove(player.getUniqueId());
+        if (boat == null || !boat.isValid()) {
+            return;
+        }
+        if (player.getVehicle() == boat) {
+            removePlayerFromBoat(player);
+            if (!boat.isValid()) {
+                return;
+            }
+        }
+        for (Entity passenger : List.copyOf(boat.getPassengers())) {
+            if (passenger instanceof WanderingTrader || passenger instanceof Villager) {
+                passenger.remove();
+            }
+        }
+        boat.remove();
+    }
+
+    private static boolean isSameBoatTeleportTarget(Location eventTo, Location expected) {
+        if (eventTo.getWorld() == null || expected.getWorld() == null || !eventTo.getWorld().equals(expected.getWorld())) {
+            return false;
+        }
+        return eventTo.distanceSquared(expected) < 1.0D;
     }
 
     private static void giveElytra(Player player) {
