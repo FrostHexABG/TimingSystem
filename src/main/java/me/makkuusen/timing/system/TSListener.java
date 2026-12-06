@@ -135,6 +135,10 @@ public class TSListener implements Listener {
 
     @EventHandler
     public void onPlayerTeleport(PlayerTeleportEvent event) {
+        if (ApiUtilities.shouldCancelSupersededBoatTeleport(event)) {
+            event.setCancelled(true);
+            return;
+        }
 
         var maybeDriver = EventDatabase.getDriverFromRunningHeat(event.getPlayer().getUniqueId());
         if (maybeDriver.isPresent()) {
@@ -567,6 +571,7 @@ public class TSListener implements Listener {
 
     @EventHandler
     void onPlayerQuit(PlayerQuitEvent event) {
+        ApiUtilities.clearPendingBoatTeleport(event.getPlayer().getUniqueId());
         TPlayer TPlayer = TSDatabase.getPlayer(event.getPlayer());
         // Set to offline
         lastBoatExitAttempt.remove(TPlayer.getUniqueId());

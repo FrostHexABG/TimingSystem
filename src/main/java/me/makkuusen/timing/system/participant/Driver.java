@@ -40,6 +40,8 @@ public class Driver extends Participant implements Comparable<Driver> {
     // True from the moment a reset/lap reset teleport is queued until the player has actually been moved.
     // Guards against the start region triggering again while the driver is still sitting on the start line.
     private boolean awaitingResetTeleport = false;
+    // Bumped on every reset teleport so an older completion cannot clear a newer one.
+    private int resetTeleportToken = 0;
     private List<Lap> laps = new ArrayList<>();
     // False only for finished heats whose laps have not been read yet. Live heats stay true so the scoreboard never queries.
     private boolean lapsLoaded = true;
@@ -208,7 +210,12 @@ public class Driver extends Participant implements Comparable<Driver> {
             return;
         }
         awaitingResetTeleport = true;
-        ApiUtilities.teleportPlayerAndSpawnBoat(player, heat.getEvent().getTrack(), location, false, false, () -> awaitingResetTeleport = false);
+        int token = ++resetTeleportToken;
+        ApiUtilities.teleportPlayerAndSpawnBoat(player, heat.getEvent().getTrack(), location, false, false, () -> {
+            if (resetTeleportToken == token) {
+                awaitingResetTeleport = false;
+            }
+        });
     }
 
     public void resetQualyLap() {
