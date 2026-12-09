@@ -1,6 +1,7 @@
 package me.makkuusen.timing.system.heat;
 
 import lombok.Getter;
+import me.makkuusen.timing.system.ItemBuilder;
 import me.makkuusen.timing.system.ReadyCheckManager;
 import me.makkuusen.timing.system.TimingSystem;
 import me.makkuusen.timing.system.api.TimingSystemAPI;
@@ -17,7 +18,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.SkullMeta;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -98,25 +98,18 @@ public class ReadyCheck {
     }
 
     /**
-     *
-     * @param playerUuid
-     * @return A player head itemstack or null if it cannot be created.
+     * A name tag labeled with the driver who has not readied up.
+     * Name tags do not resolve a player profile, so a large grid does not call the Minecraft session API.
      */
     private ItemStack getGUIItem(UUID playerUuid) {
-        ItemStack is = new ItemStack(Material.PLAYER_HEAD);
-        SkullMeta sm = (SkullMeta) is.getItemMeta();
-
-        OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(playerUuid);
-        if (offlinePlayer.isOnline() || offlinePlayer.hasPlayedBefore()) {
-            sm.setOwningPlayer(offlinePlayer);
-        } else {
-            return null;
+        String name = "Unknown";
+        Driver driver = heat.getDrivers().get(playerUuid);
+        if (driver != null && driver.getTPlayer() != null && driver.getTPlayer().getName() != null) {
+            name = driver.getTPlayer().getName();
         }
-
-        sm.displayName(Component.text(offlinePlayer.getName() + " is not ready", NamedTextColor.RED));
-
-        is.setItemMeta(sm);
-        return is;
+        return new ItemBuilder(Material.NAME_TAG)
+                .setName(Component.text(name + " is not ready", NamedTextColor.RED))
+                .build();
     }
 
     public void end() {
