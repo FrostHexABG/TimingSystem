@@ -32,6 +32,9 @@ public class Settings {
         this.uuid = tPlayer.getUniqueId();
         //boat = stringToType(data.getString("boat"));
         boat = data.getString("boat");
+        if (boat != null) {
+            boat = boat.toUpperCase();
+        }
         chestBoat = getBoolean(data, "chestBoat");
         toggleSound = getBoolean(data, "toggleSound");
         verbose = getBoolean(data, "verbose");
@@ -84,7 +87,7 @@ public class Settings {
 
     public void setBoat(String boat) {
         this.boat = boat.toUpperCase();
-        TimingSystem.getDatabase().playerUpdateValue(uuid, "boat", boat);
+        TimingSystem.getDatabase().playerUpdateValue(uuid, "boat", this.boat);
     }
 
     public void setChestBoat(boolean b) {
@@ -142,6 +145,9 @@ public class Settings {
 
     public Material getBoatMaterial() {
         String boat = getBoat();
+        if (boat != null) {
+            boat = boat.toUpperCase();
+        }
         if (chestBoat) {
             boat += "_CHEST";
         }
