@@ -60,15 +60,17 @@ public class TrackTag {
             toReturn = item.clone();
         }
         ItemMeta im = toReturn.getItemMeta();
-        im.displayName(Component.text(value).color(color));
-        if (player.hasPermission("timingsystem.packs.trackadmin")) {
-            im.lore(List.of(Component.text(getWeight()).color(NamedTextColor.DARK_GRAY)));
+        if (im != null) {
+            im.displayName(Component.text(value).color(color));
+            if (player.hasPermission("timingsystem.packs.trackadmin")) {
+                im.lore(List.of(Component.text(getWeight()).color(NamedTextColor.DARK_GRAY)));
+            }
+            im.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+            im.addItemFlags(ItemFlag.HIDE_ITEM_SPECIFICS);
+            im.addItemFlags(ItemFlag.HIDE_DYE);
+            im.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+            toReturn.setItemMeta(im);
         }
-        im.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-        im.addItemFlags(ItemFlag.HIDE_ITEM_SPECIFICS);
-        im.addItemFlags(ItemFlag.HIDE_DYE);
-        im.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-        toReturn.setItemMeta(im);
 
         return toReturn;
     }

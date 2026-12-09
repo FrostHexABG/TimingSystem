@@ -43,8 +43,8 @@ public class CommandReset extends BaseCommand {
                 return;
             }
             if (driver.getHeat().getReset()) {
-                ApiUtilities.teleportPlayerAndSpawnBoat(driver.getTPlayer().getPlayer(), driver.getHeat().getEvent().getTrack(), driver.getHeat().getEvent().getTrack().getSpawnLocation());
                 driver.setState(DriverState.RESET);
+                driver.teleportForReset(driver.getHeat().getEvent().getTrack().getSpawnLocation());
             } else {
                 Text.send(player, Error.NOT_NOW);
             }

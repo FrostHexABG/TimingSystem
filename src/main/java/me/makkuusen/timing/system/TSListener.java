@@ -187,6 +187,22 @@ public class TSListener implements Listener {
 
     @EventHandler
     public void onVehicleExit(VehicleExitEvent event) {
+        if (event.getExited() instanceof Player exiting && ApiUtilities.playersBeingRemoved.contains(exiting.getUniqueId())) {
+            return;
+        }
+
+        if (event.getExited() instanceof Villager villager && event.getVehicle() instanceof Boat boat && (boat.getPersistentDataContainer().has(Objects.requireNonNull(NamespacedKey.fromString("spawned", plugin))) || boat.getEntitySpawnReason().equals(CreatureSpawnEvent.SpawnReason.COMMAND))) {
+            if (villager.isDead()) {
+                return;
+            }
+            if (boat.isDead()) {
+                villager.remove();
+            } else {
+                event.setCancelled(true);
+            }
+            return;
+        }
+
         if (event.getVehicle() instanceof Boat boat && (boat.getPersistentDataContainer().has(Objects.requireNonNull(NamespacedKey.fromString("spawned", plugin))) || boat.getEntitySpawnReason().equals(CreatureSpawnEvent.SpawnReason.COMMAND))) {
             if (event.getExited() instanceof Player player) {
                 var maybeDriver = EventDatabase.getDriverFromRunningHeat(player.getUniqueId());
@@ -337,10 +353,10 @@ public class TSListener implements Listener {
 
         if (!TimeTrialController.timeTrials.containsKey(e.getPlayer().getUniqueId())) {
             Player player = e.getPlayer();
-            if (player.getInventory().getChestplate() == null || !player.getInventory().getChestplate().getItemMeta().hasCustomModelData()) {
+            var elytra = player.getInventory().getChestplate();
+            if (elytra == null || elytra.getItemMeta() == null || !elytra.getItemMeta().hasCustomModelData()) {
                 return;
             }
-            var elytra = player.getInventory().getChestplate();
             if (!player.isGliding() && elytra.getItemMeta().getCustomModelData() == 747) {
                 if (TimeTrialController.elytraProtection.get(player.getUniqueId()) != null) {
                     if (TimingSystem.currentTime.getEpochSecond() > TimeTrialController.elytraProtection.get(player.getUniqueId())) {
@@ -608,12 +624,15 @@ public class TSListener implements Listener {
                     heat.updatePositions();
                     ApiUtilities.msgConsole("Starting : " + player.getName() + " in " + heat.getName());
                     return;
-                } else if (driver.getState() == DriverState.RESET) {
-                    driver.resetQualyLap();
-                    heat.updatePositions();
-                    return;
-                } else if (driver.getState() == DriverState.LAPRESET) {
-                    driver.lapReset();
+                } else if (driver.getState() == DriverState.RESET || driver.getState() == DriverState.LAPRESET) {
+                    if (driver.isAwaitingResetTeleport()) {
+                        return;
+                    }
+                    if (driver.getState() == DriverState.RESET) {
+                        driver.resetQualyLap();
+                    } else {
+                        driver.lapReset();
+                    }
                     heat.updatePositions();
                     return;
                 } else if (driver.getCurrentLap() != null && driver.getCurrentLap().getLatestCheckpoint() != 0) {

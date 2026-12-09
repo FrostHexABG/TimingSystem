@@ -30,8 +30,8 @@ public class QualifyHeat {
 
         if (driver.getHeat().getLapReset()) {
             driver.passResetLap();
-            ApiUtilities.teleportPlayerAndSpawnBoat(driver.getTPlayer().getPlayer(), driver.getHeat().getEvent().getTrack(), driver.getHeat().getEvent().getTrack().getSpawnLocation());
             driver.setState(DriverState.LAPRESET);
+            driver.teleportForReset(driver.getHeat().getEvent().getTrack().getSpawnLocation());
             return true;
         }
 

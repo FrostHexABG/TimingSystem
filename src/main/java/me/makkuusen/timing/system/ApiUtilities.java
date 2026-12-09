@@ -4,9 +4,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -56,6 +58,11 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 public class ApiUtilities {
+
+    /**
+     * Players whose boat exit must be allowed so a teleport can take them out of the old boat.
+     */
+    public static final Set<UUID> playersBeingRemoved = new HashSet<>();
 
     private static final String[] months = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 
@@ -623,37 +630,54 @@ public class ApiUtilities {
     }
 
     public static void teleportPlayerAndSpawnBoat(Player player, Track track, Location location) {
+        teleportPlayerAndSpawnBoat(player, track, location, (Runnable) null);
+    }
 
+    public static void teleportPlayerAndSpawnBoat(Player player, Track track, Location location, Runnable onTeleportComplete) {
         TaskChain<?> chain = TimingSystem.newChain();
         location.setPitch(player.getLocation().getPitch());
         boolean sameAsLastTrack = TimeTrialController.lastTimeTrialTrack.containsKey(player.getUniqueId()) && TimeTrialController.lastTimeTrialTrack.get(player.getUniqueId()).getId() == track.getId();
         TimeTrialController.lastTimeTrialTrack.put(player.getUniqueId(), track);
-        if (player.isInsideVehicle()) {
-            if (player.getVehicle() instanceof Boat boat) {
-                if (!boat.getPassengers().isEmpty()) {
-                    for (Entity e : boat.getPassengers()){
-                        if (e instanceof Villager) {
-                            e.remove();
-                        }
-                    }
-                }
-                boat.remove();
-            }
-        }
+        removePlayerFromBoat(player);
         chain.async(() -> player.teleportAsync(location, PlayerTeleportEvent.TeleportCause.PLUGIN)).delay(4);
         if (track.isBoatTrack()) {
-            chain.sync(() -> ApiUtilities.spawnBoatAndAddPlayerWithBoatUtils(player, location, track, sameAsLastTrack)).execute();
+            chain.sync(() -> ApiUtilities.spawnBoatAndAddPlayerWithBoatUtils(player, location, track, sameAsLastTrack));
         } else if (track.isElytraTrack()) {
             chain.sync(() -> {
                 ItemStack chest = player.getInventory().getChestplate();
                 if (chest == null) {
                     giveElytra(player);
-                } else if (chest.getItemMeta().hasCustomModelData() && chest.getType() == Material.ELYTRA && chest.getItemMeta().getCustomModelData() == 747) {
+                } else if (chest.getItemMeta() != null && chest.getItemMeta().hasCustomModelData() && chest.getType() == Material.ELYTRA && chest.getItemMeta().getCustomModelData() == 747) {
                     giveElytra(player);
                 }
-            }).execute();
-        } else {
-            chain.execute();
+            });
+        }
+        if (onTeleportComplete != null) {
+            chain.sync(onTeleportComplete::run);
+        }
+        chain.execute();
+    }
+
+    /**
+     * Ejects the player before removing the boat. {@link #playersBeingRemoved} tells the exit listener
+     * to allow the exit, including while a time trial or loaded heat would otherwise keep them in the boat.
+     */
+    public static void removePlayerFromBoat(Player player) {
+        if (player.isInsideVehicle() && player.getVehicle() instanceof Boat boat) {
+            if (!boat.getPassengers().isEmpty()) {
+                for (Entity e : boat.getPassengers()) {
+                    if (e instanceof Villager) {
+                        e.remove();
+                    }
+                }
+            }
+            playersBeingRemoved.add(player.getUniqueId());
+            try {
+                boat.eject();
+                boat.remove();
+            } finally {
+                playersBeingRemoved.remove(player.getUniqueId());
+            }
         }
     }
 
@@ -666,21 +690,21 @@ public class ApiUtilities {
         TaskChain<?> chain = TimingSystem.newChain();
         location.setPitch(player.getLocation().getPitch());
         TimeTrialController.lastTimeTrialTrack.put(player.getUniqueId(), track);
+        removePlayerFromBoat(player);
         chain.async(() -> player.teleportAsync(location, teleportCause)).delay(3);
         if (track.isBoatTrack()) {
-            chain.sync(() -> ApiUtilities.spawnBoatAndAddPlayerWithBoatUtils(player, location, track, true)).execute();
+            chain.sync(() -> ApiUtilities.spawnBoatAndAddPlayerWithBoatUtils(player, location, track, true));
         } else if (track.isElytraTrack()) {
             chain.sync(() -> {
                 ItemStack chest = player.getInventory().getChestplate();
                 if (chest == null) {
                     giveElytra(player);
-                } else if (chest.getItemMeta().hasCustomModelData() && chest.getType() == Material.ELYTRA && chest.getItemMeta().getCustomModelData() == 747) {
+                } else if (chest.getItemMeta() != null && chest.getItemMeta().hasCustomModelData() && chest.getType() == Material.ELYTRA && chest.getItemMeta().getCustomModelData() == 747) {
                     giveElytra(player);
                 }
-            }).execute();
-        } else {
-            chain.execute();
+            });
         }
+        chain.execute();
     }
 
     public static boolean hasBoatUtilsEffects(Player player) {
@@ -710,7 +734,11 @@ public class ApiUtilities {
                 Text.send(player, Error.WORLD_NOT_LOADED);
                 return;
             }
-            TimingSystemAPI.teleportPlayerAndSpawnBoat(player, track, track.getSpawnLocation());
+            if (!track.isOpen() && !(player.hasPermission("timingsystem.packs.trackadmin"))) {
+                Text.send(player, Error.TRACK_IS_CLOSED);
+                return;
+            }
+            tt.playerResetMap();
             return;
         }
 

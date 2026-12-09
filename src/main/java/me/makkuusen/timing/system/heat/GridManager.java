@@ -51,8 +51,8 @@ public class GridManager {
         if (!location.isWorldLoaded()) {
             return;
         }
-        if (player.getVehicle() != null && player.getVehicle() instanceof Boat boat) {
-            boat.remove();
+        if (player.getVehicle() instanceof Boat) {
+            ApiUtilities.removePlayerFromBoat(player);
         }
         player.teleport(location);
         if (player.getGameMode() == GameMode.SPECTATOR) {

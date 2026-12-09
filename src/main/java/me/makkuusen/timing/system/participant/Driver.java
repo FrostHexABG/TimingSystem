@@ -37,6 +37,9 @@ public class Driver extends Participant implements Comparable<Driver> {
     private DriverState state;
     private DriverScoreboard scoreboard;
     private boolean disqualified = false;
+    // True from the moment a reset teleport is queued until the player has been moved.
+    // Stops the start region from beginning the next lap while the driver is still on the line.
+    private boolean awaitingResetTeleport = false;
     private List<Lap> laps = new ArrayList<>();
 
     public Driver(DbRow data) {
@@ -138,19 +141,31 @@ public class Driver extends Participant implements Comparable<Driver> {
         ApiUtilities.msgConsole(getTPlayer().getName() + " finished lap in: " + ApiUtilities.formatAsTime(getCurrentLap().getLapTime()));
     }
 
+    public void teleportForReset(Location location) {
+        var player = getTPlayer().getPlayer();
+        if (player == null) {
+            return;
+        }
+        awaitingResetTeleport = true;
+        ApiUtilities.teleportPlayerAndSpawnBoat(player, heat.getEvent().getTrack(), location, () -> awaitingResetTeleport = false);
+    }
+
     public void resetQualyLap() {
         laps.remove(laps.size() - 1);
         state = DriverState.RUNNING;
+        awaitingResetTeleport = false;
         newLap();
     }
 
     public void lapReset() {
         state = DriverState.RUNNING;
+        awaitingResetTeleport = false;
         newLap();
     }
 
     public void reset() {
         state = DriverState.SETUP;
+        awaitingResetTeleport = false;
         setEndTime(null);
         setStartTime(null);
         laps = new ArrayList<>();

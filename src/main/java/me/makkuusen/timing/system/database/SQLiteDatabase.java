@@ -155,6 +155,17 @@ public class SQLiteDatabase extends MySQLDatabase {
                           `time` INTEGER NOT NULL
                         );""");
 
+            // Indexes keep large attempt reads from holding connections until they time out.
+            // Duplicate index creation on later startups is ignored.
+            try {
+                DB.executeUpdate("CREATE INDEX `idx_attempts_trackId` ON `ts_attempts` (`trackId`);");
+            } catch (SQLException ignored) {
+            }
+            try {
+                DB.executeUpdate("CREATE INDEX `idx_attempts_track_uuid` ON `ts_attempts` (`trackId`, `uuid`);");
+            } catch (SQLException ignored) {
+            }
+
             DB.executeUpdate("""
                         CREATE TABLE IF NOT EXISTS `ts_regions` (
                           `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,

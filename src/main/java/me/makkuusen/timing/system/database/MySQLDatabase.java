@@ -50,7 +50,7 @@ public class MySQLDatabase implements TSDatabase, EventDatabase, TrackDatabase, 
             put("useSSL", false);
         }});
         options.setMinIdleConnections(5);
-        options.setMaxConnections(5);
+        options.setMaxConnections(10);
         co.aikar.idb.Database db = new HikariPooledDatabase(options);
         DB.setGlobalDatabase(db);
         return createTables();
@@ -200,6 +200,17 @@ public class MySQLDatabase implements TSDatabase, EventDatabase, TrackDatabase, 
                       `time` int(11) NOT NULL,
                       PRIMARY KEY (`id`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;""");
+
+            // Indexes keep large attempt reads from holding connections until they time out.
+            // Duplicate index creation on later startups is ignored.
+            try {
+                DB.executeUpdate("CREATE INDEX `idx_attempts_trackId` ON `ts_attempts` (`trackId`);");
+            } catch (SQLException ignored) {
+            }
+            try {
+                DB.executeUpdate("CREATE INDEX `idx_attempts_track_uuid` ON `ts_attempts` (`trackId`, `uuid`);");
+            } catch (SQLException ignored) {
+            }
 
             DB.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS `ts_regions` (
@@ -835,7 +846,7 @@ public class MySQLDatabase implements TSDatabase, EventDatabase, TrackDatabase, 
         DB.executeUpdateAsync("DELETE FROM `ts_locations` WHERE `trackId` = ? AND `index` = ? AND `type` = ?;",
                 trackId,
                 index,
-                type
+                type.name()
         );
     }
 
@@ -845,7 +856,7 @@ public class MySQLDatabase implements TSDatabase, EventDatabase, TrackDatabase, 
                 ApiUtilities.locationToString(location),
                 trackId,
                 index,
-                type
+                type.name()
         );
     }
 

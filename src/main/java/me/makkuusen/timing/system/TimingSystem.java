@@ -12,6 +12,7 @@ import me.makkuusen.timing.system.database.*;
 import me.makkuusen.timing.system.gui.GUIListener;
 import me.makkuusen.timing.system.gui.GuiCommon;
 import me.makkuusen.timing.system.heat.Heat;
+import me.makkuusen.timing.system.listeners.CMIListener;
 import me.makkuusen.timing.system.listeners.GSitListener;
 import me.makkuusen.timing.system.listeners.ReadyCheckListener;
 import me.makkuusen.timing.system.loneliness.LonelinessController;
@@ -89,6 +90,10 @@ public class TimingSystem extends JavaPlugin {
 
         if (pm.isPluginEnabled("GSit")) {
             pm.registerEvents(new GSitListener(), plugin);
+        }
+
+        if (pm.isPluginEnabled("CMI")) {
+            pm.registerEvents(new CMIListener(), plugin);
         }
 
         Bukkit.getMessenger().registerIncomingPluginChannel(plugin, "openboatutils:settings", new PluginMessageReceiver());
