@@ -140,7 +140,11 @@ public interface EventDatabase {
                 Map<Integer, List<DbRow>> driversByHeat = driverRows.stream().collect(Collectors.groupingBy(r -> r.getInt("heatId")));
                 Map<Integer, Map<String, List<DbRow>>> lapsByHeat = lapRows.stream().collect(Collectors.groupingBy(r -> r.getInt("heatId"), Collectors.groupingBy(r -> r.getString("uuid"))));
 
-                signRows.clear(); roundRows.clear(); heatRows.clear(); driverRows.clear(); lapRows.clear();
+                signRows.clear(); roundRows.clear(); heatRows.clear(); driverRows.clear();
+                // No SETUP heats use List.of(), which cannot be cleared.
+                if (!lapRows.isEmpty()) {
+                    lapRows.clear();
+                }
                 for (DbRow eventData : eventRows) {
                     Event event = new Event(eventData);
                     events.add(event);
