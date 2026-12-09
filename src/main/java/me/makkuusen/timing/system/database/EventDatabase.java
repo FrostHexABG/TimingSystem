@@ -21,6 +21,7 @@ import org.bukkit.entity.Player;
 
 import java.sql.SQLException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -30,7 +31,7 @@ public interface EventDatabase {
     Set<Event> events = new HashSet<>();
     Set<Heat> heats = new HashSet<>();
     HashMap<UUID, Event> playerSelectedEvent = new HashMap<>();
-    HashMap<UUID, Driver> playerInRunningHeat = new HashMap<>();
+    ConcurrentHashMap<UUID, Driver> playerInRunningHeat = new ConcurrentHashMap<>();
 
     Event createEvent(UUID uuid, String name);
 
@@ -340,7 +341,7 @@ public interface EventDatabase {
     static Optional<Driver> getClosestDriverForSpectator(Player player) {
         Optional<Driver> closest = Optional.empty();
         double distance = -1;
-        for (Driver driver : playerInRunningHeat.values()) {
+        for (Driver driver : List.copyOf(playerInRunningHeat.values())) {
             if (driver.getTPlayer().getPlayer() != null && driver.getHeat().getEvent().getSpectators().get(player.getUniqueId()) != null) {
                 if (player.getLocation().getWorld() != driver.getTPlayer().getPlayer().getWorld()) {
                     continue;
@@ -464,10 +465,7 @@ public interface EventDatabase {
     }
 
     static void addPlayerToRunningHeat(Driver driver) {
-        if (playerInRunningHeat.get(driver.getTPlayer().getUniqueId()) != null) {
-            return;
-        }
-        playerInRunningHeat.put(driver.getTPlayer().getUniqueId(), driver);
+        playerInRunningHeat.putIfAbsent(driver.getTPlayer().getUniqueId(), driver);
     }
 
     static boolean removeEvent(Event event) {
@@ -521,9 +519,6 @@ public interface EventDatabase {
     }
 
     static Optional<Driver> getDriverFromRunningHeat(UUID uuid) {
-        if (playerInRunningHeat.get(uuid) != null) {
-            return Optional.of(playerInRunningHeat.get(uuid));
-        }
-        return Optional.empty();
+        return Optional.ofNullable(playerInRunningHeat.get(uuid));
     }
 }
