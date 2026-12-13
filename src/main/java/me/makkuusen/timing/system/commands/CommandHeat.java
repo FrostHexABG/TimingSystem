@@ -41,6 +41,7 @@ import org.bukkit.entity.Player;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -258,7 +259,9 @@ public class CommandHeat extends BaseCommand {
         boolean boatSwitchingEnabled = heat.getBoatSwitching() != null && heat.getBoatSwitching();
         
         if (boatSwitchingEnabled && !heat.getTeamEntries().isEmpty()) {
-            for (TeamHeatEntry teamEntry : heat.getTeamEntries().values()) {
+            List<TeamHeatEntry> teamEntries = new ArrayList<>(heat.getTeamEntries().values());
+            teamEntries.sort(Comparator.comparingInt(TeamHeatEntry::getStartPosition));
+            for (TeamHeatEntry teamEntry : teamEntries) {
                 TPlayer activeDriver = teamEntry.getActiveDriver();
                 String activeDriverName = activeDriver != null ? activeDriver.getName() : "none";
                 String teamName = teamEntry.getTeam() != null ? teamEntry.getTeam().getDisplayName() : "Unknown Team";
