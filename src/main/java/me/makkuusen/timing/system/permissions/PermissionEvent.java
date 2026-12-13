@@ -19,7 +19,8 @@ public enum PermissionEvent implements Permissions {
     RESERVE,
     BROADCAST_CLICKTOSIGN,
     BROADCAST_CLICKTORESERVE,
-    COUNTDOWN;
+    COUNTDOWN,
+    MANAGE;
 
     @Override
     public String getNode() {

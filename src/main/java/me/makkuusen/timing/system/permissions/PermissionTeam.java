@@ -10,7 +10,9 @@ public enum PermissionTeam implements Permissions {
     DELETE,
     MANAGE,
     INFO,
-    LIST;
+    LIST,
+    TUNING,
+    TUNING_ADMIN;
 
     @Override
     public String getNode() {

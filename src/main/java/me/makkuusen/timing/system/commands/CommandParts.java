@@ -59,6 +59,7 @@ public class CommandParts extends BaseCommand {
 
     @Subcommand("delete")
     @CommandCompletion("@parts")
+    @CommandPermission("%permissiontimingsystem_part_manage")
     public void delete(CommandSender sender, String name){
         Theme theme = Theme.getTheme(sender);
 

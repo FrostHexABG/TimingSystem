@@ -413,7 +413,7 @@ public class CommandHeat extends BaseCommand {
 
     @Subcommand("set pits")
     @CommandCompletion("@heat <pits>")
-    @CommandPermission("%permissionheat_set_laps")
+    @CommandPermission("%permissionheat_set_pits")
     public static void onHeatSetPits(Player player, Heat heat, Integer pits) {
         if (heat.getRound() instanceof QualificationRound) {
             Text.send(player, Error.CAN_NOT);

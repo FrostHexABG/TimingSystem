@@ -58,6 +58,7 @@ permissions:
          timingsystem.track.view.times: true
          timingsystem.track.info: true
          timingsystem.settings: true
+         timingsystem.settings.shortname: true
          timingsystem.boat: true
          timingsystem.reset: true
          timingsystem.timetrial.menu: true
@@ -92,7 +93,7 @@ permissions:
          timingsystem.trackedit.info: true
          timingsystem.trackedit.create: true
          timingsystem.trackedit.view: true
-         timingsystem.trackedit.options: true
+         timingsystem.trackedit.option: true
          timingsystem.trackedit.boatutilsmode: true
          timingsystem.trackedit.name: true
          timingsystem.trackedit.item: true
@@ -102,17 +103,18 @@ permissions:
          timingsystem.boatutilsmode.create: true
          timingsystem.boatutilsmode.edit: true
          timingsystem.boatutilsmode.save: true
+         timingsystem.boat.mode: true
 
    timingsystem.packs.trackadmin:
       description: Player has all track commands
       default: op
       children:
          timingsystem.packs.trackbuilder: true
-         timingsystem.track.here: true
          timingsystem.track.menu: true
          timingsystem.track.tp: true
          timingsystem.track.view.here: true
          timingsystem.track.view.alltimes: true
+         timingsystem.track.view.playerstats: true
          timingsystem.track.reload: true
          timingsystem.track.delete.besttime: true
          timingsystem.track.delete.alltimes: true
@@ -123,10 +125,16 @@ permissions:
          timingsystem.trackedit.open: true
          timingsystem.trackedit.close: true
          timingsystem.trackedit.spawn: true
+         timingsystem.trackedit.regionspawn: true
          timingsystem.trackedit.timetrial: true
          timingsystem.trackedit.weight: true
          timingsystem.trackedit.gridsperrow: true
          timingsystem.trackedit.tag: true
+         timingsystem.tag.create: true
+         timingsystem.tag.delete: true
+         timingsystem.tag.set.color: true
+         timingsystem.tag.set.item: true
+         timingsystem.tag.set.weight: true
          timingsystem.trackedit.type: true
          timingsystem.trackedit.owner: true
          timingsystem.trackedit.contributors: true
@@ -153,6 +161,7 @@ permissions:
          timingsystem.event.broadcast.clicktosign: true
          timingsystem.event.broadcast.clicktoreserve: true
          timingsystem.event.countdown: true
+         timingsystem.event.manage: true
          timingsystem.round.create: true
          timingsystem.round.delete: true
          timingsystem.round.finish: true
@@ -173,6 +182,15 @@ permissions:
          timingsystem.heat.set.driverposition: true
          timingsystem.heat.set.reversegrid: true
          timingsystem.heat.set.boatswitching: true
+         timingsystem.heat.set.collision: true
+         timingsystem.heat.set.lonely: true
+         timingsystem.heat.set.reset: true
+         timingsystem.heat.set.lapreset: true
+         timingsystem.heat.set.ghostingdelta: true
+         timingsystem.heat.set.drs: true
+         timingsystem.heat.set.drsdowntime: true
+         timingsystem.heat.set.pushtopass: true
+         timingsystem.heat.set.livetuning: true
          timingsystem.heat.sort.tt: true
          timingsystem.heat.sort.random: true
          timingsystem.shortname.others: true
@@ -182,6 +200,8 @@ permissions:
          timingsystem.heat.removestreaker: true
          timingsystem.heat.add.driver: true
          timingsystem.heat.add.streaker: true
+         timingsystem.heat.add.all: true
+         timingsystem.team.tuning: true
 
 
    timingsystem.packs.eventadmin:
@@ -207,6 +227,12 @@ permissions:
          timingsystem.team.manage: true
          timingsystem.team.info: true
          timingsystem.team.list: true
+         timingsystem.team.tuning.admin: true
+         timingsystem.tuning.set.effect: true
+         timingsystem.tuning.modifier: true
+         timingsystem.part.create: true
+         timingsystem.part.list: true
+         timingsystem.part.manage: true
 
    timingsystem.packs.admin:
       description: Player has access to most commands
@@ -215,6 +241,10 @@ permissions:
          timingsystem.packs.eventadmin: true
          timingsystem.packs.trackadmin: true
          timingsystem.settings.override: true
+         timingsystem.scoreboard.set.maxrows: true
+         timingsystem.scoreboard.set.interval: true
+         timingsystem.color.set.named: true
+         timingsystem.color.set.hex: true
 
    timingsystem.heat.driver.swap:
       description: Allows players to swap drivers during team-based heats with boat switching enabled
