@@ -17,6 +17,7 @@ import org.jetbrains.annotations.NotNull;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -47,7 +48,7 @@ public class Lap implements Comparable<Lap> {
     }
 
     public Lap(DbRow data) {
-        player = TSDatabase.getPlayer(data.getString("uuid"));
+        player = TSDatabase.getPlayer(UUID.fromString(data.getString("uuid")));
         heatId = data.getInt("heatId");
         track = TrackDatabase.getTrackById(data.getInt("trackId")).orElse(null);
         lapStart = Instant.ofEpochMilli(data.getLong("lapStart"));

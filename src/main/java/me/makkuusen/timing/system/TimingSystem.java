@@ -229,12 +229,18 @@ public class TimingSystem extends JavaPlugin {
         me.makkuusen.timing.system.team.TeamManager.unload();
         
         logger.info("Version " + getPluginMeta().getVersion() + " disabled.");
-        scoreboardLibrary.close();
+        DB.close();
+        if (scoreboardLibrary != null) {
+            try {
+                scoreboardLibrary.close();
+            } catch (Throwable throwable) {
+                logger.warning("Scoreboard library failed to close: " + throwable.getMessage());
+            }
+        }
         TSListener.plugin = null;
         Text.plugin = null;
         logger = null;
         plugin = null;
-        DB.close();
     }
 
     public static <T> TaskChain<T> newChain() {
