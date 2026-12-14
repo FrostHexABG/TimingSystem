@@ -115,8 +115,16 @@ public class ApiUtilities {
             return null;
         }
 
+        // The last five tokens are x, y, z, yaw, and pitch. Everything before them is the world name,
+        // so a name that contains spaces still parses. A single-word name stays the first of six tokens.
         String[] split = string.split(" ");
-        return new Location(Bukkit.getWorld(split[0]), Double.parseDouble(split[1]), Double.parseDouble(split[2]), Double.parseDouble(split[3]), Float.parseFloat(split[4]), Float.parseFloat(split[5]));
+        if (split.length < 6) {
+            throw new IllegalArgumentException("Invalid location string: " + string);
+        }
+
+        int firstNumber = split.length - 5;
+        String worldName = String.join(" ", Arrays.copyOfRange(split, 0, firstNumber));
+        return new Location(Bukkit.getWorld(worldName), Double.parseDouble(split[firstNumber]), Double.parseDouble(split[firstNumber + 1]), Double.parseDouble(split[firstNumber + 2]), Float.parseFloat(split[firstNumber + 3]), Float.parseFloat(split[firstNumber + 4]));
     }
 
     public static String niceDate(long timestamp) {
