@@ -282,8 +282,13 @@ public class ApiUtilities {
 
     public static ItemStack stringToItem(String string) {
         try {
+            List<String> rejectedNames = new ArrayList<>();
+            String yaml = SkullProfileYaml.repair(string, rejectedNames);
+            for (String rejectedName : rejectedNames) {
+                TimingSystem.getPlugin().getLogger().warning("Ignoring illegal player-head profile name '" + rejectedName + "' on a stored item.");
+            }
             YamlConfiguration yamlConfig = new YamlConfiguration();
-            yamlConfig.loadFromString(string);
+            yamlConfig.loadFromString(yaml);
 
             return yamlConfig.getItemStack("item");
         } catch (Exception exception) {
