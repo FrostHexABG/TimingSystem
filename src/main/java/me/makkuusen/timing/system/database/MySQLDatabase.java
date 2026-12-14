@@ -33,7 +33,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,13 +43,18 @@ public class MySQLDatabase implements TSDatabase, EventDatabase, TrackDatabase, 
 
     @Override
     public boolean initialize() {
+        return openPool(false);
+    }
+
+    boolean openPool(boolean mariaDbScheme) {
         TimingSystemConfiguration config = TimingSystem.configuration;
         String hostAndPort = config.getSqlHost() + ":" + config.getSqlPort();
 
         PooledDatabaseOptions options = BukkitDB.getRecommendedOptions(TimingSystem.getPlugin(), config.getSqlUsername(), config.getSqlPassword(), config.getSqlDatabase(), hostAndPort);
-        options.setDataSourceProperties(new HashMap<>() {{
-            put("useSSL", false);
-        }});
+        if (mariaDbScheme) {
+            SqlSsl.useMariaDbScheme(options, hostAndPort, config.getSqlDatabase());
+        }
+        SqlSsl.apply(options, config.getSqlSslMode());
         options.setMinIdleConnections(5);
         options.setMaxConnections(10);
         co.aikar.idb.Database db = new HikariPooledDatabase(options);

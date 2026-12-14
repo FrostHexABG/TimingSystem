@@ -25,6 +25,7 @@ public class TimingSystemConfiguration {
     private final String sqlDatabase;
     private final String sqlUsername;
     private final String sqlPassword;
+    private final String sqlSslMode;
     private int scoreboardMaxRows;
     private Integer scoreboardInterval;
     private Integer drsMinDelta;
@@ -76,6 +77,7 @@ public class TimingSystemConfiguration {
         sqlDatabase = plugin.getConfig().getString("sql.database");
         sqlUsername = plugin.getConfig().getString("sql.username");
         sqlPassword = plugin.getConfig().getString("sql.password");
+        sqlSslMode = plugin.getConfig().getString("sql.sslMode", "disable");
 
         scoreboardMaxRows = plugin.getConfig().getInt("scoreboard.maxRows", 15);
         scoreboardInterval = ApiUtilities.parseDurationToMillis(plugin.getConfig().getString("scoreboard.interval","1000"));

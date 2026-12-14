@@ -94,3 +94,5 @@ sql:
    database: ''
    username: ''
    password: ''
+   # TLS for MySQL and MariaDB: disable, trust, verify-ca, or verify-full.
+   sslMode: disable
