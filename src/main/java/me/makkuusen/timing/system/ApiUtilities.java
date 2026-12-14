@@ -1032,15 +1032,29 @@ public class ApiUtilities {
 //        }
 //    }
 
-    public static boolean hasBoatUtilsEffects(Player player) {
-        if (BoatUtilsManager.playerBoatUtilsMode.get(player.getUniqueId()) != null) {
-            return !(BoatUtilsManager.playerBoatUtilsMode.get(player.getUniqueId()) == BoatUtilsMode.VANILLA);
+    /**
+     * Ends an active time trial, then resets BoatUtils when the player had a mode.
+     * The snapshot has to happen first: {@code playerLeavingMap} clears the mode maps.
+     */
+    public static void leaveMapAndRemoveBoatUtils(Player player) {
+        boolean removeEffects = hasBoatUtilsEffects(player);
+        TimeTrialController.playerLeavingMap(player.getUniqueId());
+        if (removeEffects) {
+            removeBoatUtilsEffects(player);
         }
-        return false;
+    }
+
+    public static boolean hasBoatUtilsEffects(Player player) {
+        if (BoatUtilsManager.playerCustomBoatUtilsModeId.containsKey(player.getUniqueId())) {
+            return true;
+        }
+        BoatUtilsMode mode = BoatUtilsManager.playerBoatUtilsMode.get(player.getUniqueId());
+        return mode != null && mode != BoatUtilsMode.VANILLA;
     }
 
     public static void removeBoatUtilsEffects(Player player) {
         BoatUtilsManager.sendBoatUtilsModePluginMessage(player, BoatUtilsMode.VANILLA, null, false);
+        BoatUtilsManager.playerCustomBoatUtilsModeId.remove(player.getUniqueId());
     }
 
     public static void resetPlayerTimeTrial(Player player) {
