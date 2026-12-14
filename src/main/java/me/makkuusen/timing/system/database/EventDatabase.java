@@ -485,7 +485,12 @@ public interface EventDatabase {
 
     static void removeEventHard(Event event) {
         if (event.hasRunningHeat()) {
-            event.getRunningHeat().get().finishHeat();
+            Heat runningHeat = event.getRunningHeat().get();
+            if (runningHeat.getHeatState() == HeatState.RACING) {
+                runningHeat.finishHeat();
+            } else {
+                runningHeat.resetHeat();
+            }
         }
         List<UUID> uuids = new ArrayList<>(playerSelectedEvent.keySet());
         for (UUID uuid : uuids) {
