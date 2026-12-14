@@ -154,10 +154,7 @@ public class TSListener implements Listener {
             if (event.getCause().equals(PlayerTeleportEvent.TeleportCause.PLUGIN) && TimeTrialController.keepTimeTrialOnTeleport.remove(event.getPlayer().getUniqueId())) {
                 return;
             }
-            TimeTrialController.playerLeavingMap(event.getPlayer().getUniqueId());
-            if (ApiUtilities.hasBoatUtilsEffects(event.getPlayer())) {
-                ApiUtilities.removeBoatUtilsEffects(event.getPlayer());
-            }
+            ApiUtilities.leaveMapAndRemoveBoatUtils(event.getPlayer());
         }
     }
 
@@ -278,10 +275,7 @@ public class TSListener implements Listener {
             if (TimeTrialController.timeTrials.containsKey(player.getUniqueId())) {
                 Track track = TimeTrialController.timeTrials.get(player.getUniqueId()).getTrack();
                 if (track.getTrackOptions().hasOption(TrackOption.FORCE_BOAT)) {
-                    TimeTrialController.playerLeavingMap(player.getUniqueId());
-                    if (ApiUtilities.hasBoatUtilsEffects(player)) {
-                        ApiUtilities.removeBoatUtilsEffects(player);
-                    }
+                    ApiUtilities.leaveMapAndRemoveBoatUtils(player);
                 }
             } else {
                 if (ApiUtilities.hasBoatUtilsEffects(player)) {

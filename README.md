@@ -43,7 +43,7 @@ Step 2. Add the TimingSystem dependancy
 <dependency>
     <groupId>com.github.FrostHexABG</groupId>
     <artifactId>TimingSystem</artifactId>
-    <version>3.5</version>
+    <version>3.6</version>
 </dependency>
 ```
 
