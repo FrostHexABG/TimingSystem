@@ -81,6 +81,8 @@ public class Heat {
     private Boolean liveTuningEnabled;
     private SpectatorScoreboard scoreboard;
     private Instant lastScoreboardUpdate = Instant.now();
+    // Identifies the countdown currently allowed to start the heat. A reset or a newer countdown leaves the old chain running, and that chain must not start the heat.
+    private int countdownToken;
 
     public Heat(DbRow data, Round round) {
         id = data.getInt("id");
@@ -213,15 +215,32 @@ public class Heat {
     }
 
     public void countdown(int count) {
+        int token = ++countdownToken;
         TaskChain<?> chain = TimingSystem.newChain();
         for (int i = count; i > 0; i--) {
             int finalI = i;
-            chain.sync(() -> EventAnnouncements.broadcastCountdown(this, finalI)).delay(20);
+            chain.sync(() -> {
+                if (!isCountdownActive(token)) {
+                    return;
+                }
+                EventAnnouncements.broadcastCountdown(this, finalI);
+            }).delay(20);
         }
-        chain.execute((finished) -> startHeat());
+        chain.execute((finished) -> {
+            if (isCountdownActive(token)) {
+                startHeat();
+            }
+        });
+    }
+
+    private boolean isCountdownActive(int token) {
+        return token == countdownToken && getHeatState() == HeatState.STARTING;
     }
 
     public void startHeat() {
+        if (getHeatState() != HeatState.STARTING) {
+            return;
+        }
         setHeatState(HeatState.RACING);
         updateScoreboard();
         setStartTime(TimingSystem.currentTime);
