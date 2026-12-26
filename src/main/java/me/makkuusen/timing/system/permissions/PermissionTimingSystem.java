@@ -35,7 +35,8 @@ public enum PermissionTimingSystem implements Permissions {
     PUSHTOPASS_SET_CATCHUPMAXSPEEDUP,
     COLOR_SET_NAMED,
     COLOR_SET_HEX,
-    GHOST;
+    GHOST,
+    SPECTATEPOS;
 
     @Override
     public String getNode() {

@@ -125,6 +125,10 @@ error:
   driver_swap_already_swapped_this_lap: "&eYour team has already swapped drivers this lap."
   driver_exit_boat_in_heat: "&eAre you stuck? Use &l&1'/reset' &r&eto return to the track"
   driver_exit_boat_in_heat_p2: "&eTo leave the race, use &1&l'/race leave'"
+  spectatepos_spectator_mode_required: "&eYou must be in spectator mode to use this command."
+  spectatepos_not_spectating_active_heat: "&eYou are not spectating an active heat."
+  spectatepos_invalid_position: "&eInvalid position. Valid range: 1-%max%."
+  spectatepos_driver_offline: "&eThe driver in P%pos% (%player%) is currently offline."
 
 warning:
   dangerous_command: "&wThis command is dangerous, Type \"%command%\" to use it anyways"
@@ -213,6 +217,7 @@ success:
   signs_now_open: "&sSigns are now open."
   signs_now_closed: "&sSigns are now &eclosed&s."
   spectating: "&sYou are now spectating %event%."
+  spectatepos_spectating_position: "&sNow spectating P%pos% (%player%)."
   signed: "&sYou are now signed up for %event%."
   reserve: "&sYou are now signed up as reserve for %event%."
   signed_race: "&sYou are now signed up for the race."
