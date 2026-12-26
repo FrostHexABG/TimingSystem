@@ -44,6 +44,9 @@ commands:
    ghost:
       description: Command for ghosting.
       aliases: [gh]
+   spectatepos:
+      description: Spectate a driver by their current position in the active heat.
+      aliases: [spos]
    boatutilsmodeedit:
       description: Command for creating and editing boat utils modes
       aliases: [bume]
@@ -81,6 +84,7 @@ permissions:
          timingsystem.heat.results: true
          timingsystem.heat.quit: true
          timingsystem.heat.driver.swap: true
+         timingsystem.spectatepos: true
 
    timingsystem.packs.trackbuilder:
       description: Player has the tools to build a track

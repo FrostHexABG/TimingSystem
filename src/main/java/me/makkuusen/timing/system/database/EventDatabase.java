@@ -338,6 +338,12 @@ public interface EventDatabase {
         return Optional.empty();
     }
 
+    static Optional<Heat> getSpectatedRunningHeat(UUID uuid) {
+        return getPlayerSelectedEvent(uuid)
+                .filter(event -> event.isSpectating(uuid))
+                .flatMap(Event::getRunningHeat);
+    }
+
     static Optional<Driver> getClosestDriverForSpectator(Player player) {
         Optional<Driver> closest = Optional.empty();
         double distance = -1;

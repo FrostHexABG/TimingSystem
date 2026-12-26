@@ -53,6 +53,21 @@ public class ContextResolvers {
         manager.getCommandCompletions().registerAsyncCompletion("heat", context ->
                 EventDatabase.getHeatsAsStrings(context.getPlayer().getUniqueId())
         );
+        manager.getCommandCompletions().registerAsyncCompletion("livePositions", context -> {
+            if (context.getPlayer() == null) {
+                return List.of();
+            }
+            var maybeHeat = EventDatabase.getSpectatedRunningHeat(context.getPlayer().getUniqueId());
+            if (maybeHeat.isEmpty()) {
+                return List.of();
+            }
+            int size = maybeHeat.get().getLivePositions().size();
+            List<String> positions = new ArrayList<>(size);
+            for (int i = 1; i <= size; i++) {
+                positions.add(String.valueOf(i));
+            }
+            return positions;
+        });
         manager.getCommandContexts().registerContext(
                 Track.class, ContextResolvers.getTrackContextResolver());
         manager.getCommandCompletions().registerAsyncCompletion("track", (context -> TrackDatabase.getTracksAsStrings(context.getPlayer())));

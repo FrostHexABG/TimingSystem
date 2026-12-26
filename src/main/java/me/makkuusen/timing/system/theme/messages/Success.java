@@ -75,6 +75,7 @@ public enum Success implements Message {
     SIGNS_NOW_OPEN,
     SIGNS_NOW_CLOSED,
     SPECTATING,
+    SPECTATEPOS_SPECTATING_POSITION,
     SIGNED,
     RESERVE,
     SIGNED_RACE,

@@ -138,6 +138,7 @@ public class TimingSystem extends JavaPlugin {
         manager.registerCommand(new CommandTimeTrialCancel());
         manager.registerCommand(new CommandGhost());
         manager.registerCommand(new CommandUnghost());
+        manager.registerCommand(new CommandSpectatePos());
         manager.registerCommand(new CommandBoatUtilsModeEdit());
         manager.registerCommand(new CommandTeam());
         manager.registerCommand(new CommandParts());
