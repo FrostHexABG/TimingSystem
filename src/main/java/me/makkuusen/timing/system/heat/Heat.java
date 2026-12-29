@@ -663,6 +663,11 @@ public class Heat {
         TimingSystem.getEventDatabase().heatSet(getId(), "heatStart", this.heatStart.name());
     }
 
+    // Backward compatibility method for plugins compiled against 3.5 and earlier
+    public void setTimeLimit(int timeLimit) {
+        setTimeLimit(Integer.valueOf(timeLimit));
+    }
+
     public void setTimeLimit(Integer timeLimit) {
         this.timeLimit = timeLimit;
         TimingSystem.getEventDatabase().heatSet(getId(), "timeLimit", timeLimit);
@@ -681,6 +686,11 @@ public class Heat {
     public void setRowStartDelay(Integer rowStartDelay) {
         this.rowStartDelay = rowStartDelay;
         TimingSystem.getEventDatabase().heatSet(getId(), "rowStartDelay", rowStartDelay);
+    }
+
+    // Backward compatibility method for plugins compiled against 3.5 and earlier
+    public void setTotalLaps(int totalLaps) {
+        setTotalLaps(Integer.valueOf(totalLaps));
     }
 
     public void setTotalLaps(Integer totalLaps) {

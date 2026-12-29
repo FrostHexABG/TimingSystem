@@ -81,7 +81,7 @@ reactionstart:
    penalty: 3s
 pingbalancing:
    maxPing: 300
-   resetRegions: true
+   resetRegions: false
 pushtopass:
    maxUseTime: 5000
    fullChargeTime: 60000
